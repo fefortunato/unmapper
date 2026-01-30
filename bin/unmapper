@@ -12,7 +12,15 @@ const fs = require('fs')
 const chalk = require('chalk')
 const parseArgs = require('minimist')
 
-const { extractFromFile, findMapFiles, extractBatch } = require('..')
+const {
+  extractFromFile,
+  findMapFiles,
+  extractBatch,
+  extractFromUrl,
+  extractFromMapData,
+  probeJsUrl,
+  spiderPage
+} = require('..')
 const pkg = require('../package.json')
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -35,7 +43,7 @@ ${chalk.gray('  For authorized security testing only')}
 
 const args = parseArgs(process.argv.slice(2), {
   boolean: ['help', 'version', 'deep', 'silent'],
-  string: ['out', 'prefix', 'scan'],
+  string: ['out', 'prefix', 'scan', 'url', 'probe', 'spider'],
   alias: {
     help: 'h',
     version: 'V',
@@ -44,6 +52,9 @@ const args = parseArgs(process.argv.slice(2), {
     deep: 'D',
     silent: 'q',
     prefix: 'p',
+    url: 'u',
+    probe: 'P',
+    spider: 'S',
   },
   default: {
     out: process.cwd(),
@@ -62,28 +73,41 @@ if (args.help) {
 ${chalk.cyanBright('USAGE:')}
   ${chalk.white('unmapper')} ${chalk.gray('[options]')} ${chalk.yellow('<file.js.map>')} ${chalk.gray('[file2.js.map ...]')}
   ${chalk.white('unmapper')} ${chalk.yellow('-s <directory>')} ${chalk.gray('[options]')}
+  ${chalk.white('unmapper')} ${chalk.yellow('-u <url>')} ${chalk.gray('[options]')}          ${chalk.gray('# Direct .map URL')}
+  ${chalk.white('unmapper')} ${chalk.yellow('-P <url>')} ${chalk.gray('[options]')}          ${chalk.gray('# Probe JS for .map')}
+  ${chalk.white('unmapper')} ${chalk.yellow('-S <url>')} ${chalk.gray('[options]')}          ${chalk.gray('# Spider page for scripts')}
 
-${chalk.cyanBright('OPTIONS:')}
+${chalk.cyanBright('LOCAL OPTIONS:')}
+  ${chalk.yellowBright('-s')}, ${chalk.yellowBright('--scan')} ${chalk.gray('<path>')}       Scan directory for .map files
+  ${chalk.yellowBright('-D')}, ${chalk.yellowBright('--deep')}              Scan directories recursively
+
+${chalk.cyanBright('REMOTE OPTIONS:')}
+  ${chalk.yellowBright('-u')}, ${chalk.yellowBright('--url')} ${chalk.gray('<url>')}         Fetch and extract from .map URL directly
+  ${chalk.yellowBright('-P')}, ${chalk.yellowBright('--probe')} ${chalk.gray('<url>')}       Probe a .js URL for its source map
+  ${chalk.yellowBright('-S')}, ${chalk.yellowBright('--spider')} ${chalk.gray('<url>')}      Spider HTML page for all scripts
+
+${chalk.cyanBright('GENERAL OPTIONS:')}
   ${chalk.yellowBright('-h')}, ${chalk.yellowBright('--help')}              Show this help message
   ${chalk.yellowBright('-V')}, ${chalk.yellowBright('--version')}           Show version number
   ${chalk.yellowBright('-o')}, ${chalk.yellowBright('--out')} ${chalk.gray('<path>')}        Output directory ${chalk.gray('(default: current)')}
-  ${chalk.yellowBright('-s')}, ${chalk.yellowBright('--scan')} ${chalk.gray('<path>')}       Scan directory for .map files
-  ${chalk.yellowBright('-D')}, ${chalk.yellowBright('--deep')}              Scan directories recursively
   ${chalk.yellowBright('-q')}, ${chalk.yellowBright('--silent')}            Suppress banner and progress output
   ${chalk.yellowBright('-p')}, ${chalk.yellowBright('--prefix')} ${chalk.gray('<path>')}     Override sourceRoot in map files
 
 ${chalk.cyanBright('EXAMPLES:')}
-  ${chalk.gray('# Extract single source map')}
+  ${chalk.gray('# Extract from local file')}
   ${chalk.white('unmapper app.js.map -o ./extracted')}
 
-  ${chalk.gray('# Scan directory for all .map files')}
-  ${chalk.white('unmapper -s ./js/ -o ./sources')}
+  ${chalk.gray('# Scan local directory')}
+  ${chalk.white('unmapper -s ./js/ -D -o ./sources')}
 
-  ${chalk.gray('# Deep scan of target website dump')}
-  ${chalk.white('unmapper -s ./target.com/ -D -o ./sources')}
+  ${chalk.gray('# Fetch remote .map directly')}
+  ${chalk.white('unmapper -u https://target.com/app.js.map -o ./out')}
 
-  ${chalk.gray('# Pipe from stdin')}
-  ${chalk.white('curl -s https://target.com/app.js.map | unmapper - -o ./out')}
+  ${chalk.gray('# Probe a JS file for its source map')}
+  ${chalk.white('unmapper -P https://target.com/app.js -o ./out')}
+
+  ${chalk.gray('# Spider a page and find all source maps')}
+  ${chalk.white('unmapper -S https://target.com/ -o ./out')}
 `)
   process.exit(0)
 }
@@ -97,79 +121,221 @@ if (args.version) {
 // HELPERS
 // ═══════════════════════════════════════════════════════════════════════════
 
-function padRight(str, len) {
-  return str.length >= len ? str : str + ' '.repeat(len - str.length)
-}
-
 function formatLine(filename, count, success) {
   const icon = success ? chalk.greenBright('✓') : chalk.redBright('✗')
   const name = success ? chalk.white(filename) : chalk.red(filename)
-  const dots = chalk.gray('─'.repeat(Math.max(2, 40 - filename.length)))
+  const maxLen = 40
+  const displayName = filename.length > maxLen ? '...' + filename.slice(-maxLen + 3) : filename
+  const dots = chalk.gray('─'.repeat(Math.max(2, 45 - displayName.length)))
   const result = success
     ? chalk.cyanBright(`${count} files`)
     : chalk.red(count)
-  return `  ${icon} ${name} ${dots} ${result}`
+  return `  ${icon} ${name.length > maxLen ? chalk.white('...' + filename.slice(-maxLen + 3)) : name} ${dots} ${result}`
+}
+
+function log(msg) {
+  if (!args.silent) console.log(msg)
+}
+
+function logStatus(icon, msg) {
+  if (!args.silent) console.log(chalk.cyanBright(`[${icon}]`) + ' ' + msg)
+}
+
+function logSuccess(msg) {
+  if (!args.silent) console.log(chalk.greenBright('[+]') + ' ' + msg)
+}
+
+function logError(msg) {
+  console.error(chalk.redBright('[!]') + ' ' + msg)
+}
+
+function logWarn(msg) {
+  if (!args.silent) console.log(chalk.yellowBright('[!]') + ' ' + msg)
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
-// MAIN EXECUTION
+// MODE: SPIDER
 // ═══════════════════════════════════════════════════════════════════════════
 
-async function run() {
-  // Print banner unless silent mode
-  if (!args.silent) {
-    console.log(banner)
+async function runSpider() {
+  const pageUrl = args.spider
+  const outputPath = path.resolve(args.out)
+
+  logStatus('*', `Spidering page: ${chalk.yellow(pageUrl)}`)
+
+  const result = await spiderPage(pageUrl, {}, (current, total, scriptUrl) => {
+    const shortUrl = scriptUrl.length > 60 ? '...' + scriptUrl.slice(-57) : scriptUrl
+    log(chalk.gray(`  [${current}/${total}] `) + chalk.white(shortUrl))
+  })
+
+  if (!result.ok) {
+    logError(result.error)
+    process.exit(1)
   }
 
+  log('')
+  logStatus('*', `Found ${chalk.white(result.scripts)} scripts`)
+
+  if (result.found.length === 0) {
+    logWarn('No source maps found')
+    process.exit(0)
+  }
+
+  logSuccess(`${chalk.greenBright(result.found.length)} scripts have source maps`)
+  log('')
+  log(chalk.gray('═'.repeat(55)))
+
+  let totalExtracted = 0
+
+  for (const mapInfo of result.found) {
+    if (!mapInfo.hasSourcesContent) {
+      console.log(formatLine(path.basename(mapInfo.jsUrl), 'no content', false))
+      continue
+    }
+
+    const extractResult = await extractFromMapData(mapInfo.mapData, outputPath)
+
+    if (extractResult.ok) {
+      console.log(formatLine(path.basename(mapInfo.jsUrl), extractResult.extracted, true))
+      totalExtracted += extractResult.extracted
+    } else {
+      console.log(formatLine(path.basename(mapInfo.jsUrl), extractResult.error, false))
+    }
+  }
+
+  log(chalk.gray('═'.repeat(55)))
+  log('')
+  log(chalk.whiteBright.bold('  SUMMARY'))
+  log(chalk.gray('  ├─') + ` Scripts scanned: ${chalk.white(result.scripts)}`)
+  log(chalk.gray('  ├─') + ` Maps found: ${chalk.greenBright(result.found.length)}`)
+  log(chalk.gray('  ├─') + ` Files extracted: ${chalk.cyanBright(totalExtracted)}`)
+  log(chalk.gray('  └─') + ` Output: ${chalk.yellow(outputPath)}`)
+  log('')
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MODE: PROBE
+// ═══════════════════════════════════════════════════════════════════════════
+
+async function runProbe() {
+  const jsUrl = args.probe
+  const outputPath = path.resolve(args.out)
+
+  logStatus('*', `Probing JS file: ${chalk.yellow(jsUrl)}`)
+
+  const result = await probeJsUrl(jsUrl, {})
+
+  if (!result.ok) {
+    logError(result.error)
+    process.exit(1)
+  }
+
+  logSuccess(`Found source map: ${chalk.cyan(result.mapUrl)}`)
+  logStatus('*', `Detection method: ${chalk.gray(result.mapSource)}`)
+
+  if (!result.hasSourcesContent) {
+    logWarn('Source map has no sourcesContent (only mappings)')
+    process.exit(1)
+  }
+
+  logStatus('*', `Extracting to: ${chalk.yellow(outputPath)}`)
+  log(chalk.gray('═'.repeat(55)))
+
+  const extractResult = await extractFromMapData(result.mapData, outputPath)
+
+  if (extractResult.ok) {
+    log(chalk.greenBright('  ✓') + ` Extracted ${chalk.cyanBright(extractResult.extracted)} source files`)
+  } else {
+    logError(extractResult.error)
+    process.exit(1)
+  }
+
+  log(chalk.gray('═'.repeat(55)))
+  log('')
+  log(chalk.whiteBright.bold('  SUMMARY'))
+  log(chalk.gray('  ├─') + ` JS URL: ${chalk.white(path.basename(jsUrl))}`)
+  log(chalk.gray('  ├─') + ` Map URL: ${chalk.cyan(path.basename(result.mapUrl))}`)
+  log(chalk.gray('  ├─') + ` Files extracted: ${chalk.cyanBright(extractResult.extracted)}`)
+  log(chalk.gray('  └─') + ` Output: ${chalk.yellow(outputPath)}`)
+  log('')
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MODE: URL (direct .map)
+// ═══════════════════════════════════════════════════════════════════════════
+
+async function runUrl() {
+  const mapUrl = args.url
+  const outputPath = path.resolve(args.out)
+
+  logStatus('*', `Fetching source map: ${chalk.yellow(mapUrl)}`)
+  logStatus('*', `Extracting to: ${chalk.yellow(outputPath)}`)
+  log(chalk.gray('═'.repeat(55)))
+
+  const result = await extractFromUrl(mapUrl, outputPath, {})
+
+  if (!result.ok) {
+    logError(result.error)
+    process.exit(1)
+  }
+
+  log(chalk.greenBright('  ✓') + ` Extracted ${chalk.cyanBright(result.extracted)} source files`)
+
+  log(chalk.gray('═'.repeat(55)))
+  log('')
+  log(chalk.whiteBright.bold('  SUMMARY'))
+  log(chalk.gray('  ├─') + ` Map URL: ${chalk.cyan(path.basename(mapUrl))}`)
+  log(chalk.gray('  ├─') + ` Files extracted: ${chalk.cyanBright(result.extracted)}`)
+  log(chalk.gray('  └─') + ` Output: ${chalk.yellow(outputPath)}`)
+  log('')
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MODE: LOCAL (files/directory)
+// ═══════════════════════════════════════════════════════════════════════════
+
+async function runLocal() {
   let targetFiles = args._
 
   // Directory scan mode
   if (args.scan) {
-    if (!args.silent) {
-      const mode = args.deep ? chalk.magenta('recursively ') : ''
-      console.log(chalk.cyanBright('[*]') + ` Scanning ${mode}for .map files in: ${chalk.yellow(args.scan)}`)
-    }
+    const mode = args.deep ? chalk.magenta('recursively ') : ''
+    logStatus('*', `Scanning ${mode}for .map files in: ${chalk.yellow(args.scan)}`)
 
     const scanPath = path.resolve(args.scan)
 
     if (!fs.existsSync(scanPath)) {
-      console.error(chalk.redBright('[!]') + ` Directory not found: ${chalk.red(scanPath)}`)
+      logError(`Directory not found: ${chalk.red(scanPath)}`)
       process.exit(1)
     }
 
     targetFiles = await findMapFiles(scanPath, args.deep)
 
     if (targetFiles.length === 0) {
-      console.log(chalk.yellowBright('[!]') + ' No .map files found')
+      logWarn('No .map files found')
       process.exit(0)
     }
 
-    if (!args.silent) {
-      console.log(chalk.greenBright('[+]') + ` Found ${chalk.whiteBright(targetFiles.length)} source map file(s)`)
-    }
+    logSuccess(`Found ${chalk.whiteBright(targetFiles.length)} source map file(s)`)
   }
 
   // Stdin mode
   if (!targetFiles.length && !process.stdin.isTTY) {
-    if (!args.silent) {
-      console.log(chalk.cyanBright('[*]') + ' Reading source map from stdin...')
-    }
+    logStatus('*', 'Reading source map from stdin...')
     targetFiles.push('-')
   }
 
   // No inputs
   if (!targetFiles.length) {
-    console.error(chalk.redBright('[!]') + ' No input files specified')
+    logError('No input files specified')
     console.error(chalk.gray('    Use --help for usage information'))
     process.exit(1)
   }
 
   const outputPath = path.resolve(args.out)
 
-  if (!args.silent) {
-    console.log(chalk.cyanBright('[*]') + ` Output directory: ${chalk.yellow(outputPath)}`)
-    console.log(chalk.gray('═'.repeat(55)))
-  }
+  logStatus('*', `Output directory: ${chalk.yellow(outputPath)}`)
+  log(chalk.gray('═'.repeat(55)))
 
   // Process files
   const stats = await extractBatch(
@@ -189,23 +355,42 @@ async function run() {
   )
 
   // Summary
-  if (!args.silent) {
-    console.log(chalk.gray('═'.repeat(55)))
-    console.log('')
-    console.log(chalk.whiteBright.bold('  SUMMARY'))
-    console.log(chalk.gray('  ├─') + ` Processed: ${chalk.greenBright(stats.succeeded)}${chalk.gray('/')}${chalk.white(stats.processed)} maps`)
-    console.log(chalk.gray('  ├─') + ` Extracted: ${chalk.cyanBright(stats.totalExtracted)} source files`)
-    if (stats.failed > 0) {
-      console.log(chalk.gray('  ├─') + ` Errors: ${chalk.redBright(stats.failed)}`)
-    }
-    console.log(chalk.gray('  └─') + ` Output: ${chalk.yellow(outputPath)}`)
-    console.log('')
+  log(chalk.gray('═'.repeat(55)))
+  log('')
+  log(chalk.whiteBright.bold('  SUMMARY'))
+  log(chalk.gray('  ├─') + ` Processed: ${chalk.greenBright(stats.succeeded)}${chalk.gray('/')}${chalk.white(stats.processed)} maps`)
+  log(chalk.gray('  ├─') + ` Extracted: ${chalk.cyanBright(stats.totalExtracted)} source files`)
+  if (stats.failed > 0) {
+    log(chalk.gray('  ├─') + ` Errors: ${chalk.redBright(stats.failed)}`)
   }
+  log(chalk.gray('  └─') + ` Output: ${chalk.yellow(outputPath)}`)
+  log('')
 
   process.exit(stats.failed > 0 ? 1 : 0)
 }
 
+// ═══════════════════════════════════════════════════════════════════════════
+// MAIN
+// ═══════════════════════════════════════════════════════════════════════════
+
+async function run() {
+  if (!args.silent) {
+    console.log(banner)
+  }
+
+  // Determine mode and run
+  if (args.spider) {
+    await runSpider()
+  } else if (args.probe) {
+    await runProbe()
+  } else if (args.url) {
+    await runUrl()
+  } else {
+    await runLocal()
+  }
+}
+
 run().catch(err => {
-  console.error(chalk.redBright('[!]') + ` Fatal error: ${chalk.red(err.message)}`)
+  logError(`Fatal error: ${chalk.red(err.message)}`)
   process.exit(1)
 })
