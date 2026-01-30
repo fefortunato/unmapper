@@ -1,6 +1,6 @@
 {
   "name": "unmapper",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "description": "JavaScript Source Map Reverser - Extract original source code for pentest/bounty reconnaissance",
   "repository": "github:fefortunato/unmapper",
   "homepage": "https://github.com/fefortunato/unmapper",
