@@ -1,0 +1,190 @@
+#!/usr/bin/env node
+/**
+ * Unmapper CLI - JavaScript Source Map Reverser
+ * Extract original source code from .js.map files
+ * 
+ * @author Felipe Fortunato
+ * @license MIT
+ */
+
+const path = require('path')
+const fs = require('fs')
+const chalk = require('chalk')
+const parseArgs = require('minimist')
+
+const { extractFromFile, findMapFiles, extractBatch } = require('..')
+const pkg = require('../package.json')
+
+// ═══════════════════════════════════════════════════════════════════════════
+// BANNER
+// ═══════════════════════════════════════════════════════════════════════════
+
+const banner = `
+${chalk.red('  ╦ ╦╔╗╔╔╦╗╔═╗╔═╗╔═╗╔═╗╦═╗')}
+${chalk.red('  ║ ║║║║║║║╠═╣╠═╝╠═╝║╣ ╠╦╝')}
+${chalk.red('  ╚═╝╝╚╝╩ ╩╩ ╩╩  ╩  ╚═╝╩╚═')} ${chalk.gray('v' + pkg.version)}
+${chalk.yellow('  ─────────────────────────────────────')}
+${chalk.white('  JavaScript Source Map Reverser')}
+${chalk.gray('  Extract source code from .js.map files')}
+${chalk.gray('  For authorized security testing only')}
+`
+
+// ═══════════════════════════════════════════════════════════════════════════
+// CLI ARGUMENTS
+// ═══════════════════════════════════════════════════════════════════════════
+
+const args = parseArgs(process.argv.slice(2), {
+  boolean: ['help', 'version', 'deep', 'silent'],
+  string: ['out', 'prefix', 'scan'],
+  alias: {
+    help: 'h',
+    version: 'V',
+    out: 'o',
+    scan: 's',
+    deep: 'D',
+    silent: 'q',
+    prefix: 'p',
+  },
+  default: {
+    out: process.cwd(),
+    deep: false,
+    silent: false,
+  },
+})
+
+// ═══════════════════════════════════════════════════════════════════════════
+// HELP
+// ═══════════════════════════════════════════════════════════════════════════
+
+if (args.help) {
+  console.log(banner)
+  console.log(chalk.white(`
+${chalk.cyan('USAGE:')}
+  unmapper [options] <file.js.map> [file2.js.map ...]
+  unmapper -s <directory> [options]
+
+${chalk.cyan('OPTIONS:')}
+  ${chalk.yellow('-h, --help')}              Show this help message
+  ${chalk.yellow('-V, --version')}           Show version number
+  ${chalk.yellow('-o, --out')} <path>        Output directory (default: current)
+  ${chalk.yellow('-s, --scan')} <path>       Scan directory for .map files
+  ${chalk.yellow('-D, --deep')}              Scan directories recursively
+  ${chalk.yellow('-q, --silent')}            Suppress banner and progress output
+  ${chalk.yellow('-p, --prefix')} <path>     Override sourceRoot in map files
+
+${chalk.cyan('EXAMPLES:')}
+  ${chalk.gray('# Extract single source map')}
+  unmapper app.js.map -o ./extracted
+
+  ${chalk.gray('# Scan directory for all .map files')}
+  unmapper -s ./js/ -o ./sources
+
+  ${chalk.gray('# Deep scan of target website dump')}
+  unmapper -s ./target.com/ -D -o ./sources
+
+  ${chalk.gray('# Pipe from stdin')}
+  curl -s https://target.com/app.js.map | unmapper - -o ./out
+`))
+  process.exit(0)
+}
+
+if (args.version) {
+  console.log(pkg.version)
+  process.exit(0)
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// MAIN EXECUTION
+// ═══════════════════════════════════════════════════════════════════════════
+
+async function run() {
+  // Print banner unless silent mode
+  if (!args.silent) {
+    console.log(banner)
+  }
+
+  let targetFiles = args._
+
+  // Directory scan mode
+  if (args.scan) {
+    if (!args.silent) {
+      console.log(chalk.cyan(`[*] Scanning ${args.deep ? 'recursively ' : ''}for .map files in: ${args.scan}`))
+    }
+
+    const scanPath = path.resolve(args.scan)
+
+    if (!fs.existsSync(scanPath)) {
+      console.error(chalk.red(`[!] Directory not found: ${scanPath}`))
+      process.exit(1)
+    }
+
+    targetFiles = await findMapFiles(scanPath, args.deep)
+
+    if (targetFiles.length === 0) {
+      console.log(chalk.yellow('[!] No .map files found'))
+      process.exit(0)
+    }
+
+    if (!args.silent) {
+      console.log(chalk.green(`[+] Found ${targetFiles.length} source map file(s)`))
+    }
+  }
+
+  // Stdin mode
+  if (!targetFiles.length && !process.stdin.isTTY) {
+    if (!args.silent) {
+      console.log(chalk.cyan('[*] Reading source map from stdin...'))
+    }
+    targetFiles.push('-')
+  }
+
+  // No inputs
+  if (!targetFiles.length) {
+    console.error(chalk.red('[!] No input files specified'))
+    console.error(chalk.gray('    Use --help for usage information'))
+    process.exit(1)
+  }
+
+  const outputPath = path.resolve(args.out)
+
+  if (!args.silent) {
+    console.log(chalk.cyan(`[*] Output directory: ${outputPath}`))
+    console.log(chalk.yellow('─'.repeat(50)))
+  }
+
+  // Process files
+  const stats = await extractBatch(
+    targetFiles.map(f => f === '-' ? '/dev/stdin' : f),
+    outputPath,
+    args.prefix,
+    (current, total, file, result) => {
+      if (args.silent) return
+
+      const filename = path.basename(file)
+      if (result.ok) {
+        console.log(chalk.green(`[✓] ${filename}`) + chalk.gray(` → ${result.extracted} files extracted`))
+      } else {
+        console.log(chalk.red(`[✗] ${filename}`) + chalk.gray(` → ${result.error}`))
+      }
+    }
+  )
+
+  // Summary
+  if (!args.silent) {
+    console.log(chalk.yellow('─'.repeat(50)))
+    console.log(chalk.white(`[*] Summary:`))
+    console.log(chalk.green(`    ✓ Processed: ${stats.succeeded}/${stats.processed} maps`))
+    console.log(chalk.green(`    ✓ Extracted: ${stats.totalExtracted} source files`))
+    if (stats.failed > 0) {
+      console.log(chalk.red(`    ✗ Errors: ${stats.failed}`))
+    }
+    console.log(chalk.gray(`    → Output: ${outputPath}`))
+  }
+
+  process.exit(stats.failed > 0 ? 1 : 0)
+}
+
+run().catch(err => {
+  console.error(chalk.red(`[!] Fatal error: ${err.message}`))
+  process.exit(1)
+})

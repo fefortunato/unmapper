@@ -1,0 +1,30 @@
+{
+  "name": "unmapper",
+  "version": "1.1.0",
+  "description": "JavaScript Source Map Reverser - Extract original source code for pentest/bounty reconnaissance",
+  "repository": "github:fefortunato/unmapper",
+  "homepage": "https://github.com/fefortunato/unmapper",
+  "author": "Felipe Fortunato",
+  "license": "MIT",
+  "engines": {
+    "node": ">=18.0.0"
+  },
+  "bin": {
+    "unmapper": "bin/unmapper"
+  },
+  "dependencies": {
+    "chalk": "^4.1.2",
+    "glob": "^10.0.0",
+    "minimist": "^1.2.0"
+  },
+  "keywords": [
+    "sourcemap",
+    "source-map",
+    "pentest",
+    "security",
+    "bug-bounty",
+    "recon",
+    "javascript",
+    "reverse-engineering"
+  ]
+}
