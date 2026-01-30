@@ -1,4 +1,4 @@
-# Unmapper 🔓
+# Unmapper
 
 **JavaScript Source Map Reverser** — Extract original source code from `.js.map` files for security testing and bug bounty reconnaissance.
 
@@ -9,6 +9,7 @@
 ```
 
 [![npm version](https://badge.fury.io/js/unmapper.svg)](https://www.npmjs.com/package/unmapper)
+[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
 
 ## Install
 
@@ -18,12 +19,14 @@ npm install -g unmapper
 
 ## Features
 
-- 🔍 **Directory Scanning** — Process all `.map` files in a directory
-- 🔄 **Deep Scan Mode** — Scan nested subdirectories recursively
-- 🎨 **Colored Output** — Visual status indicators (✓/✗)
-- 📊 **Summary Stats** — Files processed, sources extracted
-- 🛡️ **Path Traversal Protection** — Prevents directory escape attacks
-- 🔇 **Silent Mode** — Scriptable output for automation
+| Feature | Description |
+|---------|-------------|
+| **Directory Scanning** | Process all `.map` files in a directory |
+| **Deep Scan Mode** | Scan nested subdirectories recursively |
+| **Colored Output** | Visual status indicators with ANSI colors |
+| **Summary Stats** | Files processed, sources extracted |
+| **Path Traversal Protection** | Prevents directory escape attacks |
+| **Silent Mode** | Scriptable output for automation |
 
 ## Usage
 
@@ -60,16 +63,18 @@ unmapper -s ./maps/ -o ./out -q
 
 Developers sometimes accidentally deploy source maps to production. This tool helps security researchers:
 
-1. **Reconnaissance** — Understand the application's internal structure
-2. **Code Review** — Find vulnerabilities in the original source
-3. **Secret Discovery** — Locate hardcoded API keys, endpoints, etc.
+| Use Case | Description |
+|----------|-------------|
+| **Reconnaissance** | Understand the application's internal structure |
+| **Code Review** | Find vulnerabilities in the original source |
+| **Secret Discovery** | Locate hardcoded API keys, endpoints, etc. |
 
 ## Example Output
 
 ```
   ╦ ╦╔╗╔╔╦╗╔═╗╔═╗╔═╗╔═╗╦═╗
   ║ ║║║║║║║╠═╣╠═╝╠═╝║╣ ╠╦╝
-  ╚═╝╝╚╝╩ ╩╩ ╩╩  ╩  ╚═╝╩╚═ v1.0.0
+  ╚═╝╝╚╝╩ ╩╩ ╩╩  ╩  ╚═╝╩╚═ v1.1.0
   ─────────────────────────────────────
   JavaScript Source Map Reverser
   Extract source code from .js.map files
@@ -78,18 +83,19 @@ Developers sometimes accidentally deploy source maps to production. This tool he
 [*] Scanning recursively for .map files in: ./target.com
 [+] Found 5 source map file(s)
 [*] Output directory: ./sources
-──────────────────────────────────────────────────
-[✓] main.js.map → 12 files extracted
-[✓] vendor.js.map → 45 files extracted
-[✓] polyfills.js.map → 3 files extracted
-[✓] runtime.js.map → 1 files extracted
-[✗] styles.js.map → no_sources
-──────────────────────────────────────────────────
-[*] Summary:
-    ✓ Processed: 4/5 maps
-    ✓ Extracted: 61 source files
-    ✗ Errors: 1
-    → Output: ./sources
+══════════════════════════════════════════════════
+[✓] main.js.map ──────────────────── 12 files
+[✓] vendor.js.map ────────────────── 45 files
+[✓] polyfills.js.map ─────────────── 3 files
+[✓] runtime.js.map ───────────────── 1 files
+[✗] styles.js.map ────────────────── no_sources
+══════════════════════════════════════════════════
+
+  SUMMARY
+  ├─ Processed: 4/5 maps
+  ├─ Extracted: 61 source files
+  ├─ Errors: 1
+  └─ Output: ./sources
 ```
 
 ## API
@@ -111,4 +117,4 @@ const stats = await extractBatch(files, './output', null, (current, total, file,
 
 ## License
 
-MIT © Felipe Fortunato
+MIT License - Felipe Fortunato

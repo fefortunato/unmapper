@@ -20,11 +20,11 @@ const pkg = require('../package.json')
 // ═══════════════════════════════════════════════════════════════════════════
 
 const banner = `
-${chalk.red('  ╦ ╦╔╗╔╔╦╗╔═╗╔═╗╔═╗╔═╗╦═╗')}
-${chalk.red('  ║ ║║║║║║║╠═╣╠═╝╠═╝║╣ ╠╦╝')}
-${chalk.red('  ╚═╝╝╚╝╩ ╩╩ ╩╩  ╩  ╚═╝╩╚═')} ${chalk.gray('v' + pkg.version)}
+${chalk.redBright('  ╦ ╦╔╗╔╔╦╗╔═╗╔═╗╔═╗╔═╗╦═╗')}
+${chalk.redBright('  ║ ║║║║║║║╠═╣╠═╝╠═╝║╣ ╠╦╝')}
+${chalk.redBright('  ╚═╝╝╚╝╩ ╩╩ ╩╩  ╩  ╚═╝╩╚═')} ${chalk.gray('v' + pkg.version)}
 ${chalk.yellow('  ─────────────────────────────────────')}
-${chalk.white('  JavaScript Source Map Reverser')}
+${chalk.whiteBright('  JavaScript Source Map Reverser')}
 ${chalk.gray('  Extract source code from .js.map files')}
 ${chalk.gray('  For authorized security testing only')}
 `
@@ -58,39 +58,57 @@ const args = parseArgs(process.argv.slice(2), {
 
 if (args.help) {
   console.log(banner)
-  console.log(chalk.white(`
-${chalk.cyan('USAGE:')}
-  unmapper [options] <file.js.map> [file2.js.map ...]
-  unmapper -s <directory> [options]
+  console.log(`
+${chalk.cyanBright('USAGE:')}
+  ${chalk.white('unmapper')} ${chalk.gray('[options]')} ${chalk.yellow('<file.js.map>')} ${chalk.gray('[file2.js.map ...]')}
+  ${chalk.white('unmapper')} ${chalk.yellow('-s <directory>')} ${chalk.gray('[options]')}
 
-${chalk.cyan('OPTIONS:')}
-  ${chalk.yellow('-h, --help')}              Show this help message
-  ${chalk.yellow('-V, --version')}           Show version number
-  ${chalk.yellow('-o, --out')} <path>        Output directory (default: current)
-  ${chalk.yellow('-s, --scan')} <path>       Scan directory for .map files
-  ${chalk.yellow('-D, --deep')}              Scan directories recursively
-  ${chalk.yellow('-q, --silent')}            Suppress banner and progress output
-  ${chalk.yellow('-p, --prefix')} <path>     Override sourceRoot in map files
+${chalk.cyanBright('OPTIONS:')}
+  ${chalk.yellowBright('-h')}, ${chalk.yellowBright('--help')}              Show this help message
+  ${chalk.yellowBright('-V')}, ${chalk.yellowBright('--version')}           Show version number
+  ${chalk.yellowBright('-o')}, ${chalk.yellowBright('--out')} ${chalk.gray('<path>')}        Output directory ${chalk.gray('(default: current)')}
+  ${chalk.yellowBright('-s')}, ${chalk.yellowBright('--scan')} ${chalk.gray('<path>')}       Scan directory for .map files
+  ${chalk.yellowBright('-D')}, ${chalk.yellowBright('--deep')}              Scan directories recursively
+  ${chalk.yellowBright('-q')}, ${chalk.yellowBright('--silent')}            Suppress banner and progress output
+  ${chalk.yellowBright('-p')}, ${chalk.yellowBright('--prefix')} ${chalk.gray('<path>')}     Override sourceRoot in map files
 
-${chalk.cyan('EXAMPLES:')}
+${chalk.cyanBright('EXAMPLES:')}
   ${chalk.gray('# Extract single source map')}
-  unmapper app.js.map -o ./extracted
+  ${chalk.white('unmapper app.js.map -o ./extracted')}
 
   ${chalk.gray('# Scan directory for all .map files')}
-  unmapper -s ./js/ -o ./sources
+  ${chalk.white('unmapper -s ./js/ -o ./sources')}
 
   ${chalk.gray('# Deep scan of target website dump')}
-  unmapper -s ./target.com/ -D -o ./sources
+  ${chalk.white('unmapper -s ./target.com/ -D -o ./sources')}
 
   ${chalk.gray('# Pipe from stdin')}
-  curl -s https://target.com/app.js.map | unmapper - -o ./out
-`))
+  ${chalk.white('curl -s https://target.com/app.js.map | unmapper - -o ./out')}
+`)
   process.exit(0)
 }
 
 if (args.version) {
   console.log(pkg.version)
   process.exit(0)
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
+// HELPERS
+// ═══════════════════════════════════════════════════════════════════════════
+
+function padRight(str, len) {
+  return str.length >= len ? str : str + ' '.repeat(len - str.length)
+}
+
+function formatLine(filename, count, success) {
+  const icon = success ? chalk.greenBright('✓') : chalk.redBright('✗')
+  const name = success ? chalk.white(filename) : chalk.red(filename)
+  const dots = chalk.gray('─'.repeat(Math.max(2, 40 - filename.length)))
+  const result = success
+    ? chalk.cyanBright(`${count} files`)
+    : chalk.red(count)
+  return `  ${icon} ${name} ${dots} ${result}`
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
@@ -108,39 +126,40 @@ async function run() {
   // Directory scan mode
   if (args.scan) {
     if (!args.silent) {
-      console.log(chalk.cyan(`[*] Scanning ${args.deep ? 'recursively ' : ''}for .map files in: ${args.scan}`))
+      const mode = args.deep ? chalk.magenta('recursively ') : ''
+      console.log(chalk.cyanBright('[*]') + ` Scanning ${mode}for .map files in: ${chalk.yellow(args.scan)}`)
     }
 
     const scanPath = path.resolve(args.scan)
 
     if (!fs.existsSync(scanPath)) {
-      console.error(chalk.red(`[!] Directory not found: ${scanPath}`))
+      console.error(chalk.redBright('[!]') + ` Directory not found: ${chalk.red(scanPath)}`)
       process.exit(1)
     }
 
     targetFiles = await findMapFiles(scanPath, args.deep)
 
     if (targetFiles.length === 0) {
-      console.log(chalk.yellow('[!] No .map files found'))
+      console.log(chalk.yellowBright('[!]') + ' No .map files found')
       process.exit(0)
     }
 
     if (!args.silent) {
-      console.log(chalk.green(`[+] Found ${targetFiles.length} source map file(s)`))
+      console.log(chalk.greenBright('[+]') + ` Found ${chalk.whiteBright(targetFiles.length)} source map file(s)`)
     }
   }
 
   // Stdin mode
   if (!targetFiles.length && !process.stdin.isTTY) {
     if (!args.silent) {
-      console.log(chalk.cyan('[*] Reading source map from stdin...'))
+      console.log(chalk.cyanBright('[*]') + ' Reading source map from stdin...')
     }
     targetFiles.push('-')
   }
 
   // No inputs
   if (!targetFiles.length) {
-    console.error(chalk.red('[!] No input files specified'))
+    console.error(chalk.redBright('[!]') + ' No input files specified')
     console.error(chalk.gray('    Use --help for usage information'))
     process.exit(1)
   }
@@ -148,8 +167,8 @@ async function run() {
   const outputPath = path.resolve(args.out)
 
   if (!args.silent) {
-    console.log(chalk.cyan(`[*] Output directory: ${outputPath}`))
-    console.log(chalk.yellow('─'.repeat(50)))
+    console.log(chalk.cyanBright('[*]') + ` Output directory: ${chalk.yellow(outputPath)}`)
+    console.log(chalk.gray('═'.repeat(55)))
   }
 
   // Process files
@@ -162,29 +181,31 @@ async function run() {
 
       const filename = path.basename(file)
       if (result.ok) {
-        console.log(chalk.green(`[✓] ${filename}`) + chalk.gray(` → ${result.extracted} files extracted`))
+        console.log(formatLine(filename, result.extracted, true))
       } else {
-        console.log(chalk.red(`[✗] ${filename}`) + chalk.gray(` → ${result.error}`))
+        console.log(formatLine(filename, result.error, false))
       }
     }
   )
 
   // Summary
   if (!args.silent) {
-    console.log(chalk.yellow('─'.repeat(50)))
-    console.log(chalk.white(`[*] Summary:`))
-    console.log(chalk.green(`    ✓ Processed: ${stats.succeeded}/${stats.processed} maps`))
-    console.log(chalk.green(`    ✓ Extracted: ${stats.totalExtracted} source files`))
+    console.log(chalk.gray('═'.repeat(55)))
+    console.log('')
+    console.log(chalk.whiteBright.bold('  SUMMARY'))
+    console.log(chalk.gray('  ├─') + ` Processed: ${chalk.greenBright(stats.succeeded)}${chalk.gray('/')}${chalk.white(stats.processed)} maps`)
+    console.log(chalk.gray('  ├─') + ` Extracted: ${chalk.cyanBright(stats.totalExtracted)} source files`)
     if (stats.failed > 0) {
-      console.log(chalk.red(`    ✗ Errors: ${stats.failed}`))
+      console.log(chalk.gray('  ├─') + ` Errors: ${chalk.redBright(stats.failed)}`)
     }
-    console.log(chalk.gray(`    → Output: ${outputPath}`))
+    console.log(chalk.gray('  └─') + ` Output: ${chalk.yellow(outputPath)}`)
+    console.log('')
   }
 
   process.exit(stats.failed > 0 ? 1 : 0)
 }
 
 run().catch(err => {
-  console.error(chalk.red(`[!] Fatal error: ${err.message}`))
+  console.error(chalk.redBright('[!]') + ` Fatal error: ${chalk.red(err.message)}`)
   process.exit(1)
 })
