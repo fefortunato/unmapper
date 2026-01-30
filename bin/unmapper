@@ -295,13 +295,23 @@ async function runUrl() {
 
 async function runLocal() {
   let targetFiles = args._
+  let scanDir = args.scan
+
+  // Auto-detect directory passed without -s flag
+  if (!scanDir && targetFiles.length === 1) {
+    const firstArg = path.resolve(targetFiles[0])
+    if (fs.existsSync(firstArg) && fs.statSync(firstArg).isDirectory()) {
+      scanDir = firstArg
+      targetFiles = []
+    }
+  }
 
   // Directory scan mode
-  if (args.scan) {
+  if (scanDir) {
     const mode = args.deep ? chalk.magenta('recursively ') : ''
-    logStatus('*', `Scanning ${mode}for .map files in: ${chalk.yellow(args.scan)}`)
+    logStatus('*', `Scanning ${mode}for .map files in: ${chalk.yellow(scanDir)}`)
 
-    const scanPath = path.resolve(args.scan)
+    const scanPath = path.resolve(scanDir)
 
     if (!fs.existsSync(scanPath)) {
       logError(`Directory not found: ${chalk.red(scanPath)}`)
