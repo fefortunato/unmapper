@@ -15,8 +15,7 @@
   "dependencies": {
     "chalk": "^4.1.2",
     "glob": "^10.0.0",
-    "minimist": "^1.2.0",
-    "node-fetch": "^2.7.0"
+    "minimist": "^1.2.0"
   },
   "keywords": [
     "sourcemap",

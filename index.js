@@ -9,7 +9,6 @@
 const path = require('path')
 const fs = require('fs').promises
 const { glob } = require('glob')
-const fetch = require('node-fetch')
 
 // ═══════════════════════════════════════════════════════════════════════════
 // FILE OPERATIONS
@@ -220,13 +219,18 @@ function resolveMapUrl(jsUrl, mapUrl) {
  */
 async function fetchUrl(url, options = {}) {
   try {
+    const controller = new AbortController()
+    const timeout = setTimeout(() => controller.abort(), options.timeout || 30000)
+
     const response = await fetch(url, {
-      timeout: options.timeout || 30000,
+      signal: controller.signal,
       headers: {
         'User-Agent': options.userAgent || 'Mozilla/5.0 (compatible; Unmapper/1.0)',
         ...options.headers
       }
     })
+
+    clearTimeout(timeout)
 
     if (!response.ok) {
       return { ok: false, status: response.status, error: `HTTP ${response.status}` }
@@ -235,6 +239,9 @@ async function fetchUrl(url, options = {}) {
     const content = await response.text()
     return { ok: true, status: response.status, content }
   } catch (err) {
+    if (err.name === 'AbortError') {
+      return { ok: false, error: 'Request timeout' }
+    }
     return { ok: false, error: err.message }
   }
 }

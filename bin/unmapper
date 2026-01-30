@@ -123,14 +123,13 @@ if (args.version) {
 
 function formatLine(filename, count, success) {
   const icon = success ? chalk.greenBright('✓') : chalk.redBright('✗')
-  const name = success ? chalk.white(filename) : chalk.red(filename)
   const maxLen = 40
   const displayName = filename.length > maxLen ? '...' + filename.slice(-maxLen + 3) : filename
   const dots = chalk.gray('─'.repeat(Math.max(2, 45 - displayName.length)))
   const result = success
     ? chalk.cyanBright(`${count} files`)
     : chalk.red(count)
-  return `  ${icon} ${name.length > maxLen ? chalk.white('...' + filename.slice(-maxLen + 3)) : name} ${dots} ${result}`
+  return `  ${icon} ${success ? chalk.white(displayName) : chalk.red(displayName)} ${dots} ${result}`
 }
 
 function log(msg) {

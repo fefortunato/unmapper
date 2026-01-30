@@ -27,7 +27,6 @@ npm install -g unmapper
 | **JS Probing** | Probe `.js` files to find and extract their source maps |
 | **Page Spider** | Spider HTML pages to find all scripts with source maps |
 | **Colored Output** | Visual status indicators with ANSI colors |
-| **Path Traversal Protection** | Prevents directory escape attacks |
 
 ## Usage
 
